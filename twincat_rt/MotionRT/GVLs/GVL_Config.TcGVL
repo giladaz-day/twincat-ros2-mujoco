@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <GVL Name="GVL_Config" Id="{C0000001-0000-4000-8000-000000000002}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+VAR_GLOBAL CONSTANT
+    NUM_AXES                : UINT  := 2;
+    PLC_CYCLE_SEC           : LREAL := 0.001; // 1 ms
+    KALMAN_CYCLE_SEC        : LREAL := 0.002; // 2 ms
+    COMMS_CYCLE_SEC         : LREAL := 0.010; // 10 ms
+    SLOW_CYCLE_SEC          : LREAL := 0.100; // 100 ms
+
+    // Watchdog
+    WATCHDOG_TIMEOUT_MS     : LREAL := 250.0;
+
+    // Joint limits (rad, rad/s, rad/s^2)
+    POS_MIN_RAD             : ARRAY[1..2] OF LREAL := [-2.61799, -2.35619]; // -150 deg, -135 deg
+    POS_MAX_RAD             : ARRAY[1..2] OF LREAL := [ 2.61799,  2.35619]; // +150 deg, +135 deg
+    MAX_VEL_RAD_S           : LREAL := 2.0;
+    MAX_ACC_RAD_S2          : LREAL := 4.0;
+    MAX_CMD_JUMP_RAD        : LREAL := 0.5;
+    MAX_TRACKING_ERR_RAD    : LREAL := 0.35;
+
+    // LiDAR safety thresholds (m)
+    LIDAR_STOP_DIST_M       : LREAL := 0.25;
+    LIDAR_SLOW_DIST_M       : LREAL := 0.55;
+    LIDAR_SLOW_FACTOR       : LREAL := 0.35;
+
+    // Kalman gate (max accepted camera innovation in rad)
+    CAM_MAX_AGE_SEC         : LREAL := 0.250;
+    CAM_MAX_INNOVATION_RAD  : LREAL := 0.20;
+
+    // Fault codes
+    FAULT_NONE              : UDINT := 0;
+    FAULT_WATCHDOG          : UDINT := 1001;
+    FAULT_POS_LIMIT         : UDINT := 2001;
+    FAULT_VEL_LIMIT         : UDINT := 2002;
+    FAULT_ACC_LIMIT         : UDINT := 2003;
+    FAULT_CMD_JUMP          : UDINT := 2004;
+    FAULT_TRACKING_ERR      : UDINT := 2005;
+    FAULT_LIDAR_STOP        : UDINT := 3001;
+END_VAR
+]]></Declaration>
+  </GVL>
+</TcPlcObject>

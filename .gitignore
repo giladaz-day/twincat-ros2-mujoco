@@ -1,0 +1,67 @@
+# =========================
+# TwinCAT 3 / Visual Studio
+# =========================
+*.tmc
+*.tpy
+*.tpzip
+*.tsproj.bak
+*.plcproj.bak
+*.opt
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+_Boot/
+_CompileInfo/
+_Libraries/
+_MetaInfo/
+_Repository/
+TwinCAT Measurement Project*/
+*.ScopeProj.bak
+*.bak
+*.~u
+*.~u*
+bin/
+obj/
+
+# =========================
+# ROS 2 / colcon
+# =========================
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+**/build/
+**/install/
+**/log/
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# =========================
+# Generated outputs / data
+# =========================
+ros2_mujoco_sim/results/*
+!ros2_mujoco_sim/results/README.md
+*.csv
+*.png
+*.mp4
+*.bag
+*.db3
+
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/settings.json

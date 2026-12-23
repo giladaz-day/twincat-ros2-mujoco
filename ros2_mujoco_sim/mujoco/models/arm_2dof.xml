@@ -1,0 +1,48 @@
+<mujoco model="arm_2dof">
+  <compiler angle="radian" coordinate="local"/>
+  <option timestep="0.002" gravity="0 0 0" integrator="RK4"/>
+
+  <default>
+    <joint damping="0.8" armature="0.05"/>
+    <geom contype="1" conaffinity="1" rgba="0.2 0.55 0.85 1"/>
+    <position kp="60" kv="8"/>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 2" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="1.5 1.5 0.05" rgba="0.9 0.9 0.92 1"/>
+
+    <!-- Base pedestal -->
+    <body name="base" pos="0 0 0.05">
+      <geom type="cylinder" size="0.08 0.05" rgba="0.25 0.25 0.28 1"/>
+
+      <!-- Link 1 -->
+      <body name="link1" pos="0 0 0.05">
+        <joint name="joint1" type="hinge" axis="0 0 1" range="-2.61799 2.61799"/>
+        <geom type="capsule" fromto="0 0 0 0.45 0 0" size="0.03" mass="1.5"/>
+
+        <!-- Link 2 -->
+        <body name="link2" pos="0.45 0 0">
+          <joint name="joint2" type="hinge" axis="0 0 1" range="-2.35619 2.35619"/>
+          <geom type="capsule" fromto="0 0 0 0.35 0 0" size="0.025" mass="1.0" rgba="0.15 0.72 0.55 1"/>
+
+          <!-- End-effector visual marker for Project 5 -->
+          <site name="ee_marker" pos="0.35 0 0.03" size="0.025" rgba="0.95 0.2 0.2 1"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <position name="act_joint1" joint="joint1" ctrlrange="-2.61799 2.61799"/>
+    <position name="act_joint2" joint="joint2" ctrlrange="-2.35619 2.35619"/>
+  </actuator>
+
+  <sensor>
+    <jointpos name="enc_pos1" joint="joint1"/>
+    <jointpos name="enc_pos2" joint="joint2"/>
+    <jointvel name="enc_vel1" joint="joint1"/>
+    <jointvel name="enc_vel2" joint="joint2"/>
+    <framepos name="ee_pos" objtype="site" objname="ee_marker"/>
+  </sensor>
+</mujoco>

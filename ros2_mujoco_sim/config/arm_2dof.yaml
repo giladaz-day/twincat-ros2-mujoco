@@ -1,0 +1,16 @@
+# 2DOF planar arm parameters (shared between MuJoCo, ROS 2 and TwinCAT)
+arm_2dof:
+  link1_length_m: 0.45
+  link2_length_m: 0.35
+  joint_limits_rad:
+    joint1: [-2.61799, 2.61799]    # -150 deg to +150 deg
+    joint2: [-2.35619, 2.35619]    # -135 deg to +135 deg
+  max_velocity_rad_s: 2.0
+  max_acceleration_rad_s2: 4.0
+  control_rate_hz: 200.0
+  acceptance_poses_rad:
+    - [0.0, 0.0]
+    - [0.7, 0.6]
+    - [1.2, -0.8]
+    - [-0.9, 1.0]
+    - [-0.4, -0.5]

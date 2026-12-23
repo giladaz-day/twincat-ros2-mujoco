@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_Diagnostics" Id="{E0000001-0000-4000-8000-000000000008}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Diagnostics
+VAR_INPUT
+    nFaultCode          : UDINT;
+    eState              : E_SystemState;
+    tNowNs              : ULINT;
+    fWatchdogAgeMs      : LREAL;
+    fTrackingError      : LREAL;
+    nDroppedSequences   : UDINT;
+    nDuplicateSequences : UDINT;
+    nCycleCounter       : UDINT;
+    bResetMaxError      : BOOL;
+END_VAR
+VAR_OUTPUT
+    stDiag              : ST_Diagnostics;
+END_VAR
+VAR
+    nPrevFaultCode      : UDINT;
+    fMaxErr             : LREAL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bResetMaxError THEN
+    fMaxErr := 0.0;
+END_IF
+
+IF ABS(fTrackingError) > fMaxErr THEN
+    fMaxErr := ABS(fTrackingError);
+END_IF
+
+IF (nFaultCode <> GVL_Config.FAULT_NONE) AND (nPrevFaultCode = GVL_Config.FAULT_NONE) THEN
+    stDiag.tLastFaultTime := tNowNs;
+END_IF
+nPrevFaultCode := nFaultCode;
+
+stDiag.nFaultCode          := nFaultCode;
+stDiag.eLastState          := eState;
+stDiag.fWatchdogAgeMs      := fWatchdogAgeMs;
+stDiag.fMaxTrackingError   := fMaxErr;
+stDiag.nDroppedSequences   := nDroppedSequences;
+stDiag.nDuplicateSequences := nDuplicateSequences;
+stDiag.nCycleCounter       := nCycleCounter;
+stDiag.fCpuLoadPct         := 0.0; // Populate via TwinCAT task info on C6030-0060
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

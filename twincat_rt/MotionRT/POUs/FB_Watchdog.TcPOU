@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_Watchdog" Id="{E0000001-0000-4000-8000-000000000002}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Watchdog
+VAR_INPUT
+    nHeartbeat      : UDINT;
+    fCycleTimeMs    : LREAL := 1.0;
+    fTimeoutMs      : LREAL := 250.0;
+    bReset          : BOOL;
+    bArmed          : BOOL := TRUE;
+END_VAR
+VAR_OUTPUT
+    bTimeout        : BOOL;
+    fAgeMs          : LREAL;
+END_VAR
+VAR
+    nLastHeartbeat  : UDINT;
+    bSeenFirst      : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bReset THEN
+    fAgeMs   := 0.0;
+    bTimeout := FALSE;
+    nLastHeartbeat := nHeartbeat;
+    RETURN;
+END_IF
+
+IF NOT bArmed THEN
+    fAgeMs   := 0.0;
+    bTimeout := FALSE;
+    nLastHeartbeat := nHeartbeat;
+    RETURN;
+END_IF
+
+IF NOT bSeenFirst THEN
+    IF nHeartbeat <> 0 THEN
+        bSeenFirst := TRUE;
+        nLastHeartbeat := nHeartbeat;
+        fAgeMs := 0.0;
+    END_IF
+    bTimeout := FALSE;
+    RETURN;
+END_IF
+
+IF nHeartbeat <> nLastHeartbeat THEN
+    nLastHeartbeat := nHeartbeat;
+    fAgeMs := 0.0;
+    bTimeout := FALSE;
+ELSE
+    fAgeMs := fAgeMs + fCycleTimeMs;
+    IF fAgeMs >= fTimeoutMs THEN
+        bTimeout := TRUE;
+    END_IF
+END_IF
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

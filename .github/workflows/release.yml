@@ -1,0 +1,28 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  package-release:
+    name: Build & Publish Release Archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create release archives
+        run: |
+          mkdir -p dist
+          tar -czf "dist/twincat_rt-${GITHUB_REF_NAME}.tar.gz" twincat_rt twincat-project-spec.md
+          tar -czf "dist/ros2_mujoco_sim-${GITHUB_REF_NAME}.tar.gz" ros2_mujoco_sim example-projects.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+          generate_release_notes: true

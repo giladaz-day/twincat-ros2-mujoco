@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_TrajectoryPoint" Id="{B0000001-0000-4000-8000-000000000007}">
+    <Declaration><![CDATA[TYPE ST_TrajectoryPoint :
+STRUCT
+    arPosition          : ARRAY[1..2] OF LREAL; // rad
+    arVelocity          : ARRAY[1..2] OF LREAL; // rad/s
+    fTimeSec            : LREAL;
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

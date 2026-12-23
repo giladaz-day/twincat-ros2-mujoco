@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_AxisVirtual" Id="{E0000001-0000-4000-8000-000000000003}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_AxisVirtual
+VAR_INPUT
+    stCmd           : ST_AxisCommand;
+    fCycleTimeSec   : LREAL := 0.001;
+    fPosMin         : LREAL := -2.61799;
+    fPosMax         : LREAL :=  2.61799;
+    fEncoderBias    : LREAL := 0.004;   // rad synthetic bias
+    fNoiseAmp       : LREAL := 0.0015;  // rad synthetic noise amplitude
+    fKp             : LREAL := 18.0;
+    fKd             : LREAL := 2.5;
+END_VAR
+VAR_OUTPUT
+    stState         : ST_AxisState;
+END_VAR
+VAR
+    fPos            : LREAL;
+    fVel            : LREAL;
+    nLcgState       : UDINT := 1234567;
+    fRand           : LREAL;
+    fAccel          : LREAL;
+    fMaxVel         : LREAL;
+    fMaxAcc         : LREAL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// Deterministic pseudo-random noise [-1, +1] for virtual encoder
+nLcgState := nLcgState * 1664525 + 1013904223;
+fRand := (UDINT_TO_LREAL(nLcgState AND 16#FFFF) / 32767.5) - 1.0;
+
+fMaxVel := stCmd.fMaxVelocity;
+IF fMaxVel <= 0.0 OR fMaxVel > GVL_Config.MAX_VEL_RAD_S THEN
+    fMaxVel := GVL_Config.MAX_VEL_RAD_S;
+END_IF
+
+fMaxAcc := stCmd.fMaxAcceleration;
+IF fMaxAcc <= 0.0 OR fMaxAcc > GVL_Config.MAX_ACC_RAD_S2 THEN
+    fMaxAcc := GVL_Config.MAX_ACC_RAD_S2;
+END_IF
+
+IF (NOT stCmd.bEnable) OR stCmd.bHalt THEN
+    // Controlled deceleration to stop
+    IF ABS(fVel) <= (fMaxAcc * fCycleTimeSec) THEN
+        fVel := 0.0;
+    ELSIF fVel > 0.0 THEN
+        fVel := fVel - fMaxAcc * fCycleTimeSec;
+    ELSE
+        fVel := fVel + fMaxAcc * fCycleTimeSec;
+    END_IF
+ELSE
+    // Simple PD position/velocity tracking
+    fAccel := fKp * (stCmd.fTargetPosition - fPos) + fKd * (stCmd.fTargetVelocity - fVel);
+    IF fAccel > fMaxAcc THEN
+        fAccel := fMaxAcc;
+    ELSIF fAccel < -fMaxAcc THEN
+        fAccel := -fMaxAcc;
+    END_IF
+
+    fVel := fVel + fAccel * fCycleTimeSec;
+    IF fVel > fMaxVel THEN
+        fVel := fMaxVel;
+    ELSIF fVel < -fMaxVel THEN
+        fVel := -fMaxVel;
+    END_IF
+END_IF
+
+fPos := fPos + fVel * fCycleTimeSec;
+
+// Clamp virtual plant and flag limit fault if exceeded
+stState.bLimitFault := FALSE;
+IF fPos < fPosMin THEN
+    fPos := fPosMin;
+    fVel := 0.0;
+    stState.bLimitFault := TRUE;
+ELSIF fPos > fPosMax THEN
+    fPos := fPosMax;
+    fVel := 0.0;
+    stState.bLimitFault := TRUE;
+END_IF
+
+stState.fActualPosition  := fPos;
+stState.fActualVelocity  := fVel;
+stState.fEncoderPosition := fPos + fEncoderBias + fRand * fNoiseAmp;
+stState.fTrackingError   := stCmd.fTargetPosition - fPos;
+stState.bAtTarget        := (ABS(stState.fTrackingError) < 0.005) AND (ABS(fVel) < 0.01);
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

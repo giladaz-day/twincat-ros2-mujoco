@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_TrajectoryInterpolator" Id="{E0000001-0000-4000-8000-000000000004}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_TrajectoryInterpolator
+VAR_INPUT
+    bEnable             : BOOL;
+    bReset              : BOOL;
+    fCurrentPos         : LREAL;
+    fGoalPos            : LREAL;
+    fMaxVel             : LREAL := 1.0;
+    fMaxAcc             : LREAL := 2.0;
+    fVelScale           : LREAL := 1.0; // e.g., reduced by LiDAR slowdown
+    fCycleTimeSec       : LREAL := 0.001;
+END_VAR
+VAR_OUTPUT
+    fCmdPos             : LREAL;
+    fCmdVel             : LREAL;
+    bDone               : BOOL;
+END_VAR
+VAR
+    fEffMaxVel          : LREAL;
+    fError              : LREAL;
+    fDesiredVel         : LREAL;
+    fDv                 : LREAL;
+    fMaxDv              : LREAL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bReset OR (NOT bEnable) THEN
+    fCmdPos := fCurrentPos;
+    fCmdVel := 0.0;
+    bDone   := TRUE;
+    RETURN;
+END_IF
+
+fEffMaxVel := fMaxVel * fVelScale;
+IF fEffMaxVel < 0.0 THEN
+    fEffMaxVel := 0.0;
+END_IF
+
+fError := fGoalPos - fCmdPos;
+
+// Simple stopping-distance-limited velocity profile
+IF ABS(fError) < 1E-5 AND ABS(fCmdVel) < 1E-4 THEN
+    fCmdPos := fGoalPos;
+    fCmdVel := 0.0;
+    bDone   := TRUE;
+    RETURN;
+END_IF
+
+bDone := FALSE;
+IF fMaxAcc > 0.0 THEN
+    fDesiredVel := SQRT(2.0 * fMaxAcc * ABS(fError));
+ELSE
+    fDesiredVel := fEffMaxVel;
+END_IF
+
+IF fDesiredVel > fEffMaxVel THEN
+    fDesiredVel := fEffMaxVel;
+END_IF
+
+IF fError < 0.0 THEN
+    fDesiredVel := -fDesiredVel;
+END_IF
+
+fMaxDv := fMaxAcc * fCycleTimeSec;
+fDv    := fDesiredVel - fCmdVel;
+
+IF fDv > fMaxDv THEN
+    fCmdVel := fCmdVel + fMaxDv;
+ELSIF fDv < -fMaxDv THEN
+    fCmdVel := fCmdVel - fMaxDv;
+ELSE
+    fCmdVel := fDesiredVel;
+END_IF
+
+fCmdPos := fCmdPos + fCmdVel * fCycleTimeSec;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

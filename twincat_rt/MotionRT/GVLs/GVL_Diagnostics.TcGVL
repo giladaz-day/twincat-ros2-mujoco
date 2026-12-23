@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <GVL Name="GVL_Diagnostics" Id="{C0000001-0000-4000-8000-000000000003}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+VAR_GLOBAL
+    stDiag          : ST_Diagnostics;
+    nPlcCycles      : UDINT;
+    nKalmanCycles   : UDINT;
+    nCommsCycles    : UDINT;
+    nSlowCycles     : UDINT;
+    bFaultLatched   : BOOL;
+END_VAR
+]]></Declaration>
+  </GVL>
+</TcPlcObject>

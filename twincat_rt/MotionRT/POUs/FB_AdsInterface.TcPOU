@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_AdsInterface" Id="{E0000001-0000-4000-8000-000000000007}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_AdsInterface
+VAR_INPUT
+    stRawCmd            : ST_RosCommand;
+    nCycleCounter       : UDINT;
+    tPlcTimeNs          : ULINT;
+    eSystemState        : E_SystemState;
+    bReady              : BOOL;
+    bFault              : BOOL;
+    nFaultCode          : UDINT;
+    arActualPos         : ARRAY[1..2] OF LREAL;
+    arActualVel         : ARRAY[1..2] OF LREAL;
+    arEstPos            : ARRAY[1..2] OF LREAL;
+    arEstVel            : ARRAY[1..2] OF LREAL;
+    fTrackingError      : LREAL;
+    stDiagnostics       : ST_Diagnostics;
+END_VAR
+VAR_OUTPUT
+    stActiveCmd         : ST_RosCommand;
+    stStatusOut         : ST_RosStatus;
+    bNewCommand         : BOOL;
+    nDroppedSequences   : UDINT;
+    nDuplicateSequences : UDINT;
+END_VAR
+VAR
+    nLastSeq            : UDINT;
+    bFirstSeen          : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[bNewCommand := FALSE;
+
+IF NOT bFirstSeen THEN
+    IF stRawCmd.nSequence <> 0 THEN
+        bFirstSeen  := TRUE;
+        nLastSeq    := stRawCmd.nSequence;
+        stActiveCmd := stRawCmd;
+        bNewCommand := TRUE;
+    END_IF
+ELSIF stRawCmd.nSequence > nLastSeq THEN
+    IF stRawCmd.nSequence > (nLastSeq + 1) THEN
+        nDroppedSequences := nDroppedSequences + (stRawCmd.nSequence - nLastSeq - 1);
+    END_IF
+    nLastSeq    := stRawCmd.nSequence;
+    stActiveCmd := stRawCmd;
+    bNewCommand := TRUE;
+ELSIF stRawCmd.nSequence = nLastSeq THEN
+    nDuplicateSequences := nDuplicateSequences + 1;
+ELSE
+    // Out-of-order / old command ignored
+END_IF
+
+// Always update status structure echoed to ROS
+stStatusOut.nSequenceEcho       := nLastSeq;
+stStatusOut.nCycleCounter       := nCycleCounter;
+stStatusOut.tPlcTime            := tPlcTimeNs;
+stStatusOut.eSystemState        := eSystemState;
+stStatusOut.bReady              := bReady;
+stStatusOut.bFault              := bFault;
+stStatusOut.nFaultCode          := nFaultCode;
+stStatusOut.arActualPosition    := arActualPos;
+stStatusOut.arActualVelocity    := arActualVel;
+stStatusOut.arEstimatedPosition := arEstPos;
+stStatusOut.arEstimatedVelocity := arEstVel;
+stStatusOut.fTrackingError      := fTrackingError;
+stStatusOut.stDiagnostics       := stDiagnostics;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

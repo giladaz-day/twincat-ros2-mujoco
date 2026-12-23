@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_LimitChecker" Id="{E0000001-0000-4000-8000-000000000005}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_LimitChecker
+VAR_INPUT
+    fTargetPos          : LREAL;
+    fTargetVel          : LREAL;
+    fActualPos          : LREAL;
+    fActualVel          : LREAL;
+    fPosMin             : LREAL;
+    fPosMax             : LREAL;
+    fMaxVel             : LREAL;
+    fMaxCmdJump         : LREAL;
+    fMaxTrackingError   : LREAL;
+    bCheckJump          : BOOL;
+    bReset              : BOOL;
+END_VAR
+VAR_OUTPUT
+    bFault              : BOOL;
+    nFaultCode          : UDINT;
+END_VAR
+VAR
+    fPrevTargetPos      : LREAL;
+    bInitialized        : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bReset THEN
+    bFault         := FALSE;
+    nFaultCode     := GVL_Config.FAULT_NONE;
+    bInitialized   := FALSE;
+    RETURN;
+END_IF
+
+IF NOT bInitialized THEN
+    fPrevTargetPos := fTargetPos;
+    bInitialized   := TRUE;
+END_IF
+
+bFault     := FALSE;
+nFaultCode := GVL_Config.FAULT_NONE;
+
+IF (fTargetPos < fPosMin) OR (fTargetPos > fPosMax) THEN
+    bFault     := TRUE;
+    nFaultCode := GVL_Config.FAULT_POS_LIMIT;
+ELSIF ABS(fTargetVel) > fMaxVel THEN
+    bFault     := TRUE;
+    nFaultCode := GVL_Config.FAULT_VEL_LIMIT;
+ELSIF bCheckJump AND (ABS(fTargetPos - fPrevTargetPos) > fMaxCmdJump) THEN
+    bFault     := TRUE;
+    nFaultCode := GVL_Config.FAULT_CMD_JUMP;
+ELSIF ABS(fTargetPos - fActualPos) > fMaxTrackingError THEN
+    bFault     := TRUE;
+    nFaultCode := GVL_Config.FAULT_TRACKING_ERR;
+END_IF
+
+fPrevTargetPos := fTargetPos;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

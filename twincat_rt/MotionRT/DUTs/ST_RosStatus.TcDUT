@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_RosStatus" Id="{B0000001-0000-4000-8000-000000000009}">
+    <Declaration><![CDATA[TYPE ST_RosStatus :
+STRUCT
+    nSequenceEcho       : UDINT;
+    nCycleCounter       : UDINT;
+    tPlcTime            : ULINT; // ns
+    eSystemState        : E_SystemState;
+    bReady              : BOOL;
+    bFault              : BOOL;
+    nFaultCode          : UDINT;
+    arActualPosition    : ARRAY[1..2] OF LREAL; // rad
+    arActualVelocity    : ARRAY[1..2] OF LREAL; // rad/s
+    arEstimatedPosition : ARRAY[1..2] OF LREAL; // rad
+    arEstimatedVelocity : ARRAY[1..2] OF LREAL; // rad/s
+    fTrackingError      : LREAL;                // rad (max across axes)
+    stDiagnostics       : ST_Diagnostics;
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

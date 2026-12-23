@@ -1,0 +1,13 @@
+<mujoco model="arm_2dof_lidar">
+  <include file="arm_2dof.xml"/>
+
+  <worldbody>
+    <!-- Static & movable obstacle cylinders for synthetic 2D LiDAR (Project 4) -->
+    <body name="obstacle_1" pos="0.52 0.28 0.12">
+      <geom name="obs_geom_1" type="cylinder" size="0.07 0.12" rgba="0.9 0.35 0.1 1"/>
+    </body>
+    <body name="obstacle_2" pos="-0.35 0.48 0.12">
+      <geom name="obs_geom_2" type="cylinder" size="0.08 0.12" rgba="0.9 0.65 0.1 1"/>
+    </body>
+  </worldbody>
+</mujoco>

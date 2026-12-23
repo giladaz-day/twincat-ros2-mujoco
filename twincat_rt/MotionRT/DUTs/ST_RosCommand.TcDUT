@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_RosCommand" Id="{B0000001-0000-4000-8000-000000000008}">
+    <Declaration><![CDATA[TYPE ST_RosCommand :
+STRUCT
+    nSequence           : UDINT;
+    nHeartbeat          : UDINT;
+    eRequestedState     : E_SystemState;
+    bEnable             : BOOL;
+    bResetFault         : BOOL;
+    arTargetPosition    : ARRAY[1..2] OF LREAL; // rad
+    arTargetVelocity    : ARRAY[1..2] OF LREAL; // rad/s
+    fMaxVelocity        : LREAL;                // rad/s
+    fMaxAcceleration    : LREAL;                // rad/s^2
+    stCameraCorrection  : ST_CameraCorrection;
+    stLidarSafety       : ST_LidarSafety;
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_StateMachine" Id="{E0000001-0000-4000-8000-000000000001}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_StateMachine
+VAR_INPUT
+    bConfigOk        : BOOL;
+    bEnable          : BOOL;
+    bResetFault      : BOOL;
+    bFaultActive     : BOOL;
+    bStopRequested   : BOOL;
+    bMotionStopped   : BOOL;
+    eRequestedState  : E_SystemState;
+END_VAR
+VAR_OUTPUT
+    eState           : E_SystemState := E_SystemState.INIT;
+    bReady           : BOOL;
+    bAllowMotion     : BOOL;
+    bFault           : BOOL;
+    ePrevState       : E_SystemState := E_SystemState.INIT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[ePrevState := eState;
+
+// Any state -> FAULT on active safety fault
+IF bFaultActive THEN
+    eState := E_SystemState.FAULT;
+END_IF
+
+CASE eState OF
+    E_SystemState.INIT:
+        IF bConfigOk THEN
+            eState := E_SystemState.DISABLED;
+        END_IF
+
+    E_SystemState.DISABLED:
+        IF bEnable THEN
+            eState := E_SystemState.READY;
+        END_IF
+
+    E_SystemState.READY:
+        IF NOT bEnable THEN
+            eState := E_SystemState.DISABLED;
+        ELSIF bStopRequested THEN
+            eState := E_SystemState.STOPPING;
+        ELSIF eRequestedState = E_SystemState.RUNNING THEN
+            eState := E_SystemState.RUNNING;
+        END_IF
+
+    E_SystemState.RUNNING:
+        IF (NOT bEnable) OR bStopRequested OR (eRequestedState = E_SystemState.STOPPING) THEN
+            eState := E_SystemState.STOPPING;
+        ELSIF eRequestedState = E_SystemState.READY AND bMotionStopped THEN
+            eState := E_SystemState.READY;
+        END_IF
+
+    E_SystemState.STOPPING:
+        IF bMotionStopped THEN
+            IF bEnable THEN
+                eState := E_SystemState.READY;
+            ELSE
+                eState := E_SystemState.DISABLED;
+            END_IF
+        END_IF
+
+    E_SystemState.FAULT:
+        // Explicit reset required AND fault source must be cleared
+        IF bResetFault AND (NOT bFaultActive) THEN
+            eState := E_SystemState.DISABLED;
+        END_IF
+END_CASE
+
+bReady       := (eState = E_SystemState.READY) OR (eState = E_SystemState.RUNNING);
+bAllowMotion := (eState = E_SystemState.RUNNING);
+bFault       := (eState = E_SystemState.FAULT);
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

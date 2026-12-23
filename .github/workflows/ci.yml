@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  twincat-validate:
+    name: TwinCAT XML & GUID Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate TwinCAT XML well-formedness & unique GUIDs
+        run: |
+          python - <<'EOF'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          exts = {".tsproj", ".plcproj", ".TcDUT", ".TcGVL", ".TcPOU", ".TcTTO"}
+          root = pathlib.Path("twincat_rt")
+          files = sorted(p for p in root.rglob("*") if p.suffix in exts)
+          assert files, "No TwinCAT files found"
+
+          seen_ids = {}
+          for path in files:
+              tree = ET.parse(path)
+              elem = tree.getroot()
+              # Check TcPlcObject child Id attributes for duplicates
+              for child in elem:
+                  obj_id = child.attrib.get("Id")
+                  if obj_id:
+                      assert obj_id not in seen_ids, (
+                          f"Duplicate GUID {obj_id} in {path} and {seen_ids[obj_id]}"
+                      )
+                      seen_ids[obj_id] = path
+          print(f"Validated {len(files)} TwinCAT XML files and {len(seen_ids)} unique object GUIDs.")
+          EOF
+
+  python-sim-ci:
+    name: Python Lint, MuJoCo XML & Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lint & numeric dependencies
+        run: pip install ruff numpy pyyaml
+
+      - name: Ruff lint
+        run: ruff check ros2_mujoco_sim
+
+      - name: Validate Python syntax
+        run: python -m compileall -q ros2_mujoco_sim
+
+      - name: Validate MuJoCo XML & ROS 2 package.xml manifests
+        run: |
+          python - <<'EOF'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          xml_files = sorted(pathlib.Path("ros2_mujoco_sim").rglob("*.xml"))
+          assert xml_files, "No XML files found in ros2_mujoco_sim"
+          for path in xml_files:
+              ET.parse(path)
+          print(f"Validated {len(xml_files)} XML files in ros2_mujoco_sim.")
+          EOF
+
+      - name: Validate YAML configs
+        run: |
+          python - <<'EOF'
+          import pathlib
+          import yaml
+
+          yaml_files = sorted(pathlib.Path("ros2_mujoco_sim/config").glob("*.yaml"))
+          assert yaml_files, "No YAML config files found"
+          for path in yaml_files:
+              data = yaml.safe_load(path.read_text(encoding="utf-8"))
+              assert isinstance(data, dict) and data, f"Empty or invalid YAML: {path}"
+          print(f"Validated {len(yaml_files)} YAML config files.")
+          EOF
+
+      - name: Run standalone numerical smoke tests (Projects 3, 5, 6)
+        run: |
+          python - <<'EOF'
+          import sys
+          sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/kalman_fusion")
+          sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/vision_servo")
+          sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/calibration_budget")
+
+          from kalman_fusion.camera_correction_node import run_benchmark
+          from vision_servo.marker_servo_node import run_comparison
+          from calibration_budget.repeatability_study import run_study
+
+          run_benchmark()
+          run_comparison()
+          run_study()
+          EOF
+
+  ros2-colcon-build:
+    name: ROS 2 Jazzy colcon Build
+    runs-on: ubuntu-latest
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ROS 2 workspace
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd ros2_mujoco_sim/ros2_ws
+          colcon build --symlink-install --event-handlers console_direct+

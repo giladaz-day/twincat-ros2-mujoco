@@ -1,0 +1,9 @@
+# ADS connection configuration matching twincat_rt/MotionRT/GVLs/GVL_Interface.TcGVL
+ads:
+  target_net_id: "127.0.0.1.1.1"   # Replace with C6030-0060 AMS NetID (e.g. 5.xx.xx.xx.1.1)
+  target_port: 851
+  command_symbol: "GVL_Interface.stCommand"
+  status_symbol: "GVL_Interface.stStatus"
+  mock_mode: true                  # True = local loopback twin simulator; False = real TwinCAT ADS
+  watchdog_timeout_ms: 250.0
+  default_rates_hz: [10, 50, 100, 250]

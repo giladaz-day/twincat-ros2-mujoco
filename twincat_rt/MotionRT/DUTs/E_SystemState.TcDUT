@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_SystemState" Id="{B0000001-0000-4000-8000-000000000001}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_SystemState :
+(
+    INIT     := 0,
+    DISABLED := 1,
+    READY    := 2,
+    RUNNING  := 3,
+    STOPPING := 4,
+    FAULT    := 5
+);
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

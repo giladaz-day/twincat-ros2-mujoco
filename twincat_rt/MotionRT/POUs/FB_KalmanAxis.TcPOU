@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_KalmanAxis" Id="{E0000001-0000-4000-8000-000000000006}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_KalmanAxis
+VAR_INPUT
+    fDt                 : LREAL := 0.002;
+    fEncoderPos         : LREAL; // fast measurement (contains bias + noise)
+    fCamPos             : LREAL; // slow external measurement (unbiased, delayed)
+    bCamValid           : BOOL;
+    nCamFrameSeq        : UDINT;
+    fMaxCamInnovation   : LREAL := 0.20;
+    bReset              : BOOL;
+    fInitialPos         : LREAL := 0.0;
+END_VAR
+VAR_OUTPUT
+    fEstPos             : LREAL; // x[0] position
+    fEstVel             : LREAL; // x[1] velocity
+    fEstBias            : LREAL; // x[2] encoder bias
+    bCamAccepted        : BOOL;
+END_VAR
+VAR
+    // State: x = [position, velocity, encoder_bias]
+    x0, x1, x2          : LREAL;
+    // Covariance diagonals & simplified 3x3 update terms
+    p00, p11, p22       : LREAL := 0.05;
+    qPos                : LREAL := 1E-5;
+    qVel                : LREAL := 5E-4;
+    qBias               : LREAL := 1E-7;
+    rEnc                : LREAL := 2E-4;
+    rCam                : LREAL := 5E-5;
+    nLastCamSeq         : UDINT;
+    fInnov              : LREAL;
+    k0, k1, k2          : LREAL;
+    bInit               : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bReset OR (NOT bInit) THEN
+    x0 := fInitialPos;
+    x1 := 0.0;
+    x2 := 0.0;
+    p00 := 0.05;
+    p11 := 0.05;
+    p22 := 0.01;
+    bInit := TRUE;
+    bCamAccepted := FALSE;
+    fEstPos := x0;
+    fEstVel := x1;
+    fEstBias := x2;
+    RETURN;
+END_IF
+
+// 1) Prediction step: x_k|k-1 = F * x_{k-1}
+x0 := x0 + x1 * fDt;
+// Velocity and bias modeled as random walk
+p00 := p00 + p11 * fDt * fDt + qPos;
+p11 := p11 + qVel;
+p22 := p22 + qBias;
+
+// 2) Fast encoder update: z_enc = pos + bias
+fInnov := fEncoderPos - (x0 + x2);
+k0 := p00 / (p00 + p22 + rEnc);
+k1 := (p11 * fDt) / (p00 + p22 + rEnc);
+k2 := p22 / (p00 + p22 + rEnc);
+
+x0 := x0 + k0 * fInnov;
+x1 := x1 + k1 * fInnov;
+x2 := x2 + k2 * fInnov;
+
+p00 := (1.0 - k0) * p00;
+p22 := (1.0 - k2) * p22;
+
+// 3) Slow camera update (if new & passes innovation gate)
+bCamAccepted := FALSE;
+IF bCamValid AND (nCamFrameSeq <> nLastCamSeq) THEN
+    nLastCamSeq := nCamFrameSeq;
+    fInnov := fCamPos - x0;
+    IF ABS(fInnov) <= fMaxCamInnovation THEN
+        k0 := p00 / (p00 + rCam);
+        x0 := x0 + k0 * fInnov;
+        p00 := (1.0 - k0) * p00;
+        // Re-anchor bias against unbiased camera measurement
+        x2 := x2 + 0.15 * ((fEncoderPos - x0) - x2);
+        bCamAccepted := TRUE;
+    END_IF
+END_IF
+
+fEstPos  := x0;
+fEstVel  := x1;
+fEstBias := x2;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

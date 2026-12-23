@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{E0000001-0000-4000-8000-000000000009}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    fbAds           : FB_AdsInterface;
+    fbWatchdog      : FB_Watchdog;
+    fbStateMachine  : FB_StateMachine;
+    fbDiagnostics   : FB_Diagnostics;
+
+    fbInterpolator  : ARRAY[1..2] OF FB_TrajectoryInterpolator;
+    fbLimit         : ARRAY[1..2] OF FB_LimitChecker;
+    fbAxis          : ARRAY[1..2] OF FB_AxisVirtual;
+    fbKalman        : ARRAY[1..2] OF FB_KalmanAxis;
+
+    stActiveCmd     : ST_RosCommand;
+    stAxisCmd       : ARRAY[1..2] OF ST_AxisCommand;
+    arActualPos     : ARRAY[1..2] OF LREAL;
+    arActualVel     : ARRAY[1..2] OF LREAL;
+    arEstPos        : ARRAY[1..2] OF LREAL;
+    arEstVel        : ARRAY[1..2] OF LREAL;
+
+    fVelScale       : LREAL := 1.0;
+    fMaxTrackErr    : LREAL;
+    nActiveFault    : UDINT;
+    bFaultActive    : BOOL;
+    bLidarStop      : BOOL;
+    bMotionStopped  : BOOL;
+    tSimTimeNs      : ULINT;
+    i               : INT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// PlcTask (1 ms): Safety, state machine, watchdog, limits, interpolation, virtual axes
+GVL_Diagnostics.nPlcCycles := GVL_Diagnostics.nPlcCycles + 1;
+tSimTimeNs := tSimTimeNs + 1000000; // 1 ms in ns
+
+// 1) Watchdog check against ROS heartbeat
+fbWatchdog(
+    nHeartbeat   := stActiveCmd.nHeartbeat,
+    fCycleTimeMs := GVL_Config.PLC_CYCLE_SEC * 1000.0,
+    fTimeoutMs   := GVL_Config.WATCHDOG_TIMEOUT_MS,
+    bReset       := stActiveCmd.bResetFault,
+    bArmed       := (fbStateMachine.eState = E_SystemState.RUNNING)
+);
+
+// 2) LiDAR environmental safety scaling (TwinCAT makes final decision)
+fVelScale  := 1.0;
+bLidarStop := FALSE;
+IF stActiveCmd.stLidarSafety.bValid THEN
+    IF stActiveCmd.stLidarSafety.bStopRequested OR (stActiveCmd.stLidarSafety.fMinObstacleDistM <= GVL_Config.LIDAR_STOP_DIST_M) THEN
+        fVelScale  := 0.0;
+        bLidarStop := TRUE;
+    ELSIF stActiveCmd.stLidarSafety.bSlowdownRequested OR (stActiveCmd.stLidarSafety.fMinObstacleDistM <= GVL_Config.LIDAR_SLOW_DIST_M) THEN
+        fVelScale := GVL_Config.LIDAR_SLOW_FACTOR;
+    END_IF
+END_IF
+
+// 3) Check motion stopped
+bMotionStopped := (ABS(fbAxis[1].stState.fActualVelocity) < 0.01) AND (ABS(fbAxis[2].stState.fActualVelocity) < 0.01);
+
+// 4) Collect faults
+nActiveFault := GVL_Config.FAULT_NONE;
+bFaultActive := FALSE;
+
+IF fbWatchdog.bTimeout THEN
+    nActiveFault := GVL_Config.FAULT_WATCHDOG;
+    bFaultActive := TRUE;
+ELSIF bLidarStop AND (fbStateMachine.eState = E_SystemState.RUNNING) THEN
+    nActiveFault := GVL_Config.FAULT_LIDAR_STOP;
+    bFaultActive := TRUE;
+END_IF
+
+// 5) State machine
+fbStateMachine(
+    bConfigOk       := TRUE,
+    bEnable         := stActiveCmd.bEnable,
+    bResetFault     := stActiveCmd.bResetFault,
+    bFaultActive    := bFaultActive,
+    bStopRequested  := bLidarStop,
+    bMotionStopped  := bMotionStopped,
+    eRequestedState := stActiveCmd.eRequestedState
+);
+
+// 6) Per-axis interpolation, limit checks, virtual plant
+fMaxTrackErr := 0.0;
+FOR i := 1 TO 2 DO
+    fbInterpolator[i](
+        bEnable       := fbStateMachine.bAllowMotion,
+        bReset        := (NOT fbStateMachine.bAllowMotion) OR stActiveCmd.bResetFault,
+        fCurrentPos   := fbAxis[i].stState.fActualPosition,
+        fGoalPos      := stActiveCmd.arTargetPosition[i],
+        fMaxVel       := GVL_Config.MAX_VEL_RAD_S,
+        fMaxAcc       := GVL_Config.MAX_ACC_RAD_S2,
+        fVelScale     := fVelScale,
+        fCycleTimeSec := GVL_Config.PLC_CYCLE_SEC
+    );
+
+    fbLimit[i](
+        fTargetPos        := fbInterpolator[i].fCmdPos,
+        fTargetVel        := fbInterpolator[i].fCmdVel,
+        fActualPos        := fbAxis[i].stState.fActualPosition,
+        fActualVel        := fbAxis[i].stState.fActualVelocity,
+        fPosMin           := GVL_Config.POS_MIN_RAD[i],
+        fPosMax           := GVL_Config.POS_MAX_RAD[i],
+        fMaxVel           := GVL_Config.MAX_VEL_RAD_S,
+        fMaxCmdJump       := GVL_Config.MAX_CMD_JUMP_RAD,
+        fMaxTrackingError := GVL_Config.MAX_TRACKING_ERR_RAD,
+        bCheckJump        := fbStateMachine.bAllowMotion,
+        bReset            := stActiveCmd.bResetFault
+    );
+
+    IF fbLimit[i].bFault AND (nActiveFault = GVL_Config.FAULT_NONE) THEN
+        nActiveFault := fbLimit[i].nFaultCode;
+        bFaultActive := TRUE;
+    END_IF
+
+    stAxisCmd[i].bEnable          := fbStateMachine.bReady;
+    stAxisCmd[i].bHalt            := (NOT fbStateMachine.bAllowMotion) OR bFaultActive;
+    stAxisCmd[i].fTargetPosition  := fbInterpolator[i].fCmdPos;
+    stAxisCmd[i].fTargetVelocity  := fbInterpolator[i].fCmdVel;
+    stAxisCmd[i].fMaxVelocity     := GVL_Config.MAX_VEL_RAD_S;
+    stAxisCmd[i].fMaxAcceleration := GVL_Config.MAX_ACC_RAD_S2;
+
+    fbAxis[i](
+        stCmd         := stAxisCmd[i],
+        fCycleTimeSec := GVL_Config.PLC_CYCLE_SEC,
+        fPosMin       := GVL_Config.POS_MIN_RAD[i],
+        fPosMax       := GVL_Config.POS_MAX_RAD[i]
+    );
+
+    arActualPos[i] := fbAxis[i].stState.fActualPosition;
+    arActualVel[i] := fbAxis[i].stState.fActualVelocity;
+    IF ABS(fbAxis[i].stState.fTrackingError) > fMaxTrackErr THEN
+        fMaxTrackErr := ABS(fbAxis[i].stState.fTrackingError);
+    END_IF
+END_FOR
+]]></ST>
+    </Implementation>
+    <Action Name="CallComms" Id="{E0000001-0000-4000-8000-000000000010}">
+      <Implementation>
+        <ST><![CDATA[// CommsTask (10 ms): ADS sequence check, command latch, status update
+GVL_Diagnostics.nCommsCycles := GVL_Diagnostics.nCommsCycles + 1;
+
+fbAds(
+    stRawCmd       := GVL_Interface.stCommand,
+    nCycleCounter  := GVL_Diagnostics.nPlcCycles,
+    tPlcTimeNs     := tSimTimeNs,
+    eSystemState   := fbStateMachine.eState,
+    bReady         := fbStateMachine.bReady,
+    bFault         := fbStateMachine.bFault,
+    nFaultCode     := nActiveFault,
+    arActualPos    := arActualPos,
+    arActualVel    := arActualVel,
+    arEstPos       := arEstPos,
+    arEstVel       := arEstVel,
+    fTrackingError := fMaxTrackErr,
+    stDiagnostics  := GVL_Diagnostics.stDiag
+);
+
+stActiveCmd            := fbAds.stActiveCmd;
+GVL_Interface.stStatus := fbAds.stStatusOut;
+]]></ST>
+      </Implementation>
+    </Action>
+    <Action Name="CallKalman" Id="{E0000001-0000-4000-8000-000000000011}">
+      <Implementation>
+        <ST><![CDATA[// KalmanTask (2 ms): Fast encoder prediction/update + slow camera correction
+GVL_Diagnostics.nKalmanCycles := GVL_Diagnostics.nKalmanCycles + 1;
+
+FOR i := 1 TO 2 DO
+    fbKalman[i](
+        fDt               := GVL_Config.KALMAN_CYCLE_SEC,
+        fEncoderPos       := fbAxis[i].stState.fEncoderPosition,
+        fCamPos           := stActiveCmd.stCameraCorrection.arMeasuredPosition[i],
+        bCamValid         := stActiveCmd.stCameraCorrection.bValid,
+        nCamFrameSeq      := stActiveCmd.stCameraCorrection.nFrameSequence,
+        fMaxCamInnovation := GVL_Config.CAM_MAX_INNOVATION_RAD,
+        bReset            := stActiveCmd.bResetFault,
+        fInitialPos       := fbAxis[i].stState.fActualPosition
+    );
+
+    arEstPos[i] := fbKalman[i].fEstPos;
+    arEstVel[i] := fbKalman[i].fEstVel;
+    fbAxis[i].stState.fEstimatedPosition := fbKalman[i].fEstPos;
+    fbAxis[i].stState.fEstimatedVelocity := fbKalman[i].fEstVel;
+    fbAxis[i].stState.fEstimatedBias     := fbKalman[i].fEstBias;
+END_FOR
+]]></ST>
+      </Implementation>
+    </Action>
+    <Action Name="CallSlow" Id="{E0000001-0000-4000-8000-000000000012}">
+      <Implementation>
+        <ST><![CDATA[// SlowTask (100 ms): Diagnostics & statistics snapshot
+GVL_Diagnostics.nSlowCycles := GVL_Diagnostics.nSlowCycles + 1;
+
+fbDiagnostics(
+    nFaultCode          := nActiveFault,
+    eState              := fbStateMachine.eState,
+    tNowNs              := tSimTimeNs,
+    fWatchdogAgeMs      := fbWatchdog.fAgeMs,
+    fTrackingError      := fMaxTrackErr,
+    nDroppedSequences   := fbAds.nDroppedSequences,
+    nDuplicateSequences := fbAds.nDuplicateSequences,
+    nCycleCounter       := GVL_Diagnostics.nPlcCycles,
+    bResetMaxError      := stActiveCmd.bResetFault
+);
+
+GVL_Diagnostics.stDiag := fbDiagnostics.stDiag;
+]]></ST>
+      </Implementation>
+    </Action>
+  </POU>
+</TcPlcObject>
