@@ -94,18 +94,21 @@ jobs:
           print(f"Validated {len(yaml_files)} YAML config files.")
           EOF
 
-      - name: Run standalone numerical smoke tests (Projects 3, 5, 6)
+      - name: Run standalone numerical smoke tests (TwinCAT sim + Projects 3, 5, 6)
         run: |
           python - <<'EOF'
           import sys
+          sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/twincat_sim")
           sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/kalman_fusion")
           sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/vision_servo")
           sys.path.insert(0, "ros2_mujoco_sim/ros2_ws/src/calibration_budget")
 
+          from twincat_sim.sim_runner import run_all as run_twincat_sim_tests
           from kalman_fusion.camera_correction_node import run_benchmark
           from vision_servo.marker_servo_node import run_comparison
           from calibration_budget.repeatability_study import run_study
 
+          run_twincat_sim_tests()
           run_benchmark()
           run_comparison()
           run_study()

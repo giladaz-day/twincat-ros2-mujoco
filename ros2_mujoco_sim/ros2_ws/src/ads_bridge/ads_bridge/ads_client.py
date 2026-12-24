@@ -7,6 +7,25 @@ try:
 except ImportError:
     pyads = None
 
+try:
+    from twincat_sim import (
+        CameraCorrection as SimCameraCorrection,
+    )
+    from twincat_sim import (
+        LidarSafety as SimLidarSafety,
+    )
+    from twincat_sim import (
+        RosCommand as SimRosCommand,
+    )
+    from twincat_sim import (
+        SystemState as SimSystemState,
+    )
+    from twincat_sim import (
+        TwinCatPlcSim,
+    )
+except ImportError:
+    TwinCatPlcSim = None  # type: ignore[assignment]
+
 
 @dataclass
 class CameraCorrection:
@@ -74,7 +93,8 @@ class TwinCatAdsClient:
         self.mock_mode = mock_mode
         self._plc = None
 
-        # Mock state
+        # Mock state: prefer full behavioral TwinCAT simulator when available
+        self._plc_sim = TwinCatPlcSim() if TwinCatPlcSim is not None else None
         self._mock_cycle = 0
         self._mock_status = RosStatus()
         self._mock_t0 = time.perf_counter_ns()
@@ -96,6 +116,35 @@ class TwinCatAdsClient:
 
     def write_command(self, cmd: RosCommand) -> None:
         if self.mock_mode:
+            if self._plc_sim is not None:
+                sim_cmd = SimRosCommand(
+                    sequence=cmd.sequence,
+                    heartbeat=cmd.heartbeat,
+                    requested_state=SimSystemState(cmd.requested_state),
+                    enable=cmd.enable,
+                    reset_fault=cmd.reset_fault,
+                    target_position=list(cmd.target_position),
+                    target_velocity=list(cmd.target_velocity),
+                    max_velocity=cmd.max_velocity,
+                    max_acceleration=cmd.max_acceleration,
+                    camera_correction=SimCameraCorrection(
+                        valid=cmd.camera_correction.valid,
+                        frame_sequence=cmd.camera_correction.frame_sequence,
+                        timestamp_sec=cmd.camera_correction.timestamp_sec,
+                        measured_position=list(cmd.camera_correction.measured_position),
+                        measurement_std_dev=cmd.camera_correction.measurement_std_dev,
+                    ),
+                    lidar_safety=SimLidarSafety(
+                        valid=cmd.lidar_safety.valid,
+                        min_obstacle_dist_m=cmd.lidar_safety.min_obstacle_dist_m,
+                        slowdown_requested=cmd.lidar_safety.slowdown_requested,
+                        stop_requested=cmd.lidar_safety.stop_requested,
+                    ),
+                )
+                self._plc_sim.write_command(sim_cmd)
+                self._plc_sim.step_ms(10)  # 1 CommsTask cycle (10 ms)
+                return
+
             now_ns = time.perf_counter_ns()
             self._mock_cycle += 1
             if cmd.heartbeat != self._mock_last_hb:
@@ -137,6 +186,22 @@ class TwinCatAdsClient:
 
     def read_status(self) -> RosStatus:
         if self.mock_mode:
+            if self._plc_sim is not None:
+                st = self._plc_sim.read_status()
+                return RosStatus(
+                    sequence_echo=st.sequence_echo,
+                    cycle_counter=st.cycle_counter,
+                    plc_time_ns=st.plc_time_ns,
+                    system_state=int(st.system_state),
+                    ready=st.ready,
+                    fault=st.fault,
+                    fault_code=st.fault_code,
+                    actual_position=list(st.actual_position),
+                    actual_velocity=list(st.actual_velocity),
+                    estimated_position=list(st.estimated_position),
+                    estimated_velocity=list(st.estimated_velocity),
+                    tracking_error=st.tracking_error,
+                )
             return self._mock_status
 
         base = self.status_symbol
