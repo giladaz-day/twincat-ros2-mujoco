@@ -1,0 +1,29 @@
+<mujoco model="arm_2dof_camera">
+  <include file="arm_2dof.xml"/>
+
+  <worldbody>
+    <!-- Physical external camera body mounted above the workspace -->
+    <body name="ext_camera_body" pos="0.35 -0.35 1.35">
+      <geom name="cam_housing" type="box" size="0.06 0.045 0.04" rgba="0.15 0.15 0.18 1" contype="0" conaffinity="0"/>
+      <geom name="cam_lens" type="cylinder" pos="0 0 -0.05" size="0.025 0.02" rgba="0.1 0.4 0.9 1" contype="0" conaffinity="0"/>
+      <camera name="ext_cam" pos="0 0 -0.07" fovy="52"/>
+    </body>
+
+    <!-- Visualization markers (zero collision): updated live from TwinCatPlcSim -->
+    <!-- Red = True EE (from arm_2dof.xml ee_marker) -->
+    <!-- Orange = Encoder-perceived EE (biased + noisy) -->
+    <body name="vis_encoder" mocap="true" pos="0.8 0 0.10">
+      <geom type="sphere" size="0.028" rgba="1.0 0.48 0.0 0.85" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- Yellow = External Camera measured EE (delayed + noisy, blinks on dropout) -->
+    <body name="vis_camera" mocap="true" pos="0.8 0 0.10">
+      <geom type="sphere" size="0.026" rgba="1.0 0.92 0.1 0.9" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- Green = Kalman Filter estimated EE -->
+    <body name="vis_kalman" mocap="true" pos="0.8 0 0.10">
+      <geom type="sphere" size="0.032" rgba="0.1 0.95 0.35 0.75" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+</mujoco>

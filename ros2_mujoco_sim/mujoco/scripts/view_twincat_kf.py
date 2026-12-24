@@ -1,0 +1,286 @@
+"""Interactive MuJoCo viewer showing TwinCAT encoder data, external camera + FOV, and live KF tuning.
+
+Color Legend (3D end-effector spheres):
+  - Red    : TRUE end-effector (ground truth)
+  - Orange : ENCODER-perceived EE (fast, biased, noisy)
+  - Yellow : CAMERA-measured EE (slow 15 Hz, delayed, noisy, dropouts)
+  - Green  : KALMAN estimate (fuses fast encoder + slow camera)
+
+Keyboard shortcuts inside the MuJoCo viewer window:
+  1 / 2   : decrease / increase r_cam  (camera noise trust)
+  3 / 4   : decrease / increase r_enc  (encoder noise trust)
+  5 / 6   : decrease / increase q_bias (how fast KF adapts encoder bias)
+  7 / 8   : decrease / increase camera latency (ms)
+  Space   : cycle presets (default -> trust_cam -> trust_enc -> fast_bias)
+  R       : reset KF & RMSE statistics
+"""
+
+import argparse
+import collections
+import math
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MODEL_PATH = REPO_ROOT / "mujoco" / "models" / "arm_2dof_camera.xml"
+TWINCAT_SIM_SRC = REPO_ROOT / "ros2_ws" / "src" / "twincat_sim"
+if str(TWINCAT_SIM_SRC) not in sys.path:
+    sys.path.insert(0, str(TWINCAT_SIM_SRC))
+
+import mujoco  # noqa: E402
+import mujoco.viewer  # noqa: E402
+from twincat_sim.plc_runtime import TwinCatPlcSim  # noqa: E402
+from twincat_sim.types import CameraCorrection, RosCommand, SystemState  # noqa: E402
+
+L1, L2 = 0.45, 0.35
+Z_EE = 0.13
+
+PRESETS = [
+    ("default", 1e-5, 5e-4, 1e-7, 2e-4, 5e-5),
+    ("trust_cam", 1e-5, 5e-4, 5e-6, 5e-4, 1e-5),
+    ("trust_enc", 1e-5, 5e-4, 1e-8, 5e-5, 1e-3),
+    ("fast_bias", 1e-5, 5e-4, 2e-5, 2e-4, 5e-5),
+]
+
+
+def fk(q1: float, q2: float) -> np.ndarray:
+    x = L1 * math.cos(q1) + L2 * math.cos(q1 + q2)
+    y = L1 * math.sin(q1) + L2 * math.sin(q1 + q2)
+    return np.array([x, y, Z_EE], dtype=float)
+
+
+def add_segment(scn: mujoco.MjvScene, p1: np.ndarray, p2: np.ndarray, rgba: list[float], width: float = 0.004) -> None:
+    if scn.ngeom >= scn.maxgeom:
+        return
+    g = scn.geoms[scn.ngeom]
+    mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_LINE, np.zeros(3), np.zeros(3), np.zeros(9), np.array(rgba, dtype=np.float32))
+    mujoco.mjv_connector(g, mujoco.mjtGeom.mjGEOM_LINE, width, p1, p2)
+    scn.ngeom += 1
+
+
+def draw_camera_fov(
+    scn: mujoco.MjvScene,
+    cam_pos: np.ndarray,
+    fov_y_deg: float = 52.0,
+    aspect: float = 1.333,
+    z_plane: float = 0.10,
+) -> tuple[float, float]:
+    """Draw the camera's 3D FOV frustum rays and footprint rectangle on z_plane."""
+    height_dist = cam_pos[2] - z_plane
+    half_y = height_dist * math.tan(math.radians(fov_y_deg * 0.5))
+    half_x = half_y * aspect
+    cx, cy = cam_pos[0], cam_pos[1]
+    corners = [
+        np.array([cx - half_x, cy - half_y, z_plane]),
+        np.array([cx + half_x, cy - half_y, z_plane]),
+        np.array([cx + half_x, cy + half_y, z_plane]),
+        np.array([cx - half_x, cy + half_y, z_plane]),
+    ]
+    ray_color = [0.2, 0.65, 1.0, 0.65]
+    box_color = [0.2, 0.85, 1.0, 0.9]
+    for c in corners:
+        add_segment(scn, cam_pos, c, ray_color, width=0.003)
+    for i in range(4):
+        add_segment(scn, corners[i], corners[(i + 1) % 4], box_color, width=0.005)
+    return half_x, half_y
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="MuJoCo viewer with TwinCAT encoders, camera FOV & live KF tuning")
+    parser.add_argument("--q-pos", type=float, default=1e-5)
+    parser.add_argument("--q-vel", type=float, default=5e-4)
+    parser.add_argument("--q-bias", type=float, default=1e-7)
+    parser.add_argument("--r-enc", type=float, default=2e-4)
+    parser.add_argument("--r-cam", type=float, default=5e-5)
+    parser.add_argument("--enc-bias", type=float, default=0.06, help="Synthetic encoder bias in rad (large so visible)")
+    parser.add_argument("--enc-noise", type=float, default=0.008, help="Encoder noise amplitude in rad")
+    parser.add_argument("--cam-noise", type=float, default=0.006, help="Camera measurement std dev in rad")
+    parser.add_argument("--cam-latency-ms", type=float, default=100.0, help="Camera delay in ms")
+    parser.add_argument("--cam-dropout", type=float, default=0.15, help="Camera dropout probability [0..1]")
+    parser.add_argument("--cam-rate-hz", type=float, default=15.0)
+    args = parser.parse_args()
+
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    data = mujoco.MjData(model)
+
+    mocap_enc = model.body("vis_encoder").mocapid[0]
+    mocap_cam = model.body("vis_camera").mocapid[0]
+    mocap_kf = model.body("vis_kalman").mocapid[0]
+    cam_origin = model.body("ext_camera_body").pos.copy() - np.array([0.0, 0.0, 0.07])
+
+    plc = TwinCatPlcSim()
+    for ax in plc.fb_axis:
+        ax.encoder_bias = args.enc_bias
+        ax.noise_amp = args.enc_noise
+    for kf in plc.fb_kalman:
+        kf.q_pos = args.q_pos
+        kf.q_vel = args.q_vel
+        kf.q_bias = args.q_bias
+        kf.r_enc = args.r_enc
+        kf.r_cam = args.r_cam
+
+    state = {
+        "preset_idx": 0,
+        "cam_latency_ms": args.cam_latency_ms,
+        "reset_req": False,
+    }
+    stats = {"enc": [], "cam": [], "kf": []}
+
+    def on_key(keycode: int) -> None:
+        kf0, kf1 = plc.fb_kalman[0], plc.fb_kalman[1]
+        if keycode == ord("1"):
+            kf0.r_cam = kf1.r_cam = max(1e-7, kf0.r_cam / 2.0)
+        elif keycode == ord("2"):
+            kf0.r_cam = kf1.r_cam = min(1e-1, kf0.r_cam * 2.0)
+        elif keycode == ord("3"):
+            kf0.r_enc = kf1.r_enc = max(1e-7, kf0.r_enc / 2.0)
+        elif keycode == ord("4"):
+            kf0.r_enc = kf1.r_enc = min(1e-1, kf0.r_enc * 2.0)
+        elif keycode == ord("5"):
+            kf0.q_bias = kf1.q_bias = max(1e-9, kf0.q_bias / 3.0)
+        elif keycode == ord("6"):
+            kf0.q_bias = kf1.q_bias = min(1e-3, kf0.q_bias * 3.0)
+        elif keycode == ord("7"):
+            state["cam_latency_ms"] = max(0.0, state["cam_latency_ms"] - 20.0)
+        elif keycode == ord("8"):
+            state["cam_latency_ms"] = min(400.0, state["cam_latency_ms"] + 20.0)
+        elif keycode == ord(" "):
+            state["preset_idx"] = (state["preset_idx"] + 1) % len(PRESETS)
+            name, qp, qv, qb, re_, rc = PRESETS[state["preset_idx"]]
+            for kf in plc.fb_kalman:
+                kf.q_pos, kf.q_vel, kf.q_bias, kf.r_enc, kf.r_cam = qp, qv, qb, re_, rc
+            print(f"[PRESET] {name}: q_bias={qb:.1e} r_enc={re_:.1e} r_cam={rc:.1e}")
+        elif keycode in (ord("R"), ord("r")):
+            state["reset_req"] = True
+
+    rng = np.random.default_rng(7)
+    cam_queue: collections.deque = collections.deque()
+    cam_seq = 0
+    last_cam_meas = [0.0, 0.0]
+    last_cam_status = "WAITING"
+    last_cam_uv = (0.0, 0.0)
+    last_cam_gen = 0.0
+
+    seq = 1
+    plc.write_command(RosCommand(sequence=seq, heartbeat=seq, enable=True, requested_state=SystemState.READY))
+    plc.step_ms(20)
+
+    t0 = time.perf_counter()
+    last_print = 0.0
+    print(__doc__)
+
+    with mujoco.viewer.launch_passive(model, data, key_callback=on_key) as viewer:
+        while viewer.is_running():
+            now = time.perf_counter()
+            t = now - t0
+
+            if state["reset_req"]:
+                state["reset_req"] = False
+                for kf in plc.fb_kalman:
+                    kf.call(dt=0.002, encoder_pos=0.0, cam_pos=0.0, cam_valid=False, cam_frame_seq=0, reset=True)
+                stats["enc"].clear()
+                stats["cam"].clear()
+                stats["kf"].clear()
+                print("[RESET] Kalman filter & RMSE stats cleared.")
+
+            # Smooth sinusoidal target inside camera FOV
+            target = [0.55 * math.sin(0.55 * t) + 0.15, 0.55 * math.sin(0.9 * t)]
+            true_pos = plc.fb_axis[0].state.actual_position, plc.fb_axis[1].state.actual_position
+            true_ee = fk(*true_pos)
+
+            # Check camera FOV bounds & generate delayed noisy camera frame
+            half_x = (cam_origin[2] - 0.10) * math.tan(math.radians(52.0 * 0.5)) * 1.333
+            half_y = (cam_origin[2] - 0.10) * math.tan(math.radians(52.0 * 0.5))
+            u = (true_ee[0] - cam_origin[0]) / max(half_x, 1e-6)
+            v = (true_ee[1] - cam_origin[1]) / max(half_y, 1e-6)
+            in_fov = abs(u) <= 1.0 and abs(v) <= 1.0
+
+            if (now - last_cam_gen) >= (1.0 / args.cam_rate_hz):
+                last_cam_gen = now
+                if not in_fov:
+                    last_cam_status = "OUT_OF_FOV"
+                elif rng.random() < args.cam_dropout:
+                    last_cam_status = "DROPPED"
+                else:
+                    cam_seq += 1
+                    meas = [
+                        true_pos[0] + float(rng.normal(0.0, args.cam_noise)),
+                        true_pos[1] + float(rng.normal(0.0, args.cam_noise)),
+                    ]
+                    deliver_t = now + (state["cam_latency_ms"] / 1000.0)
+                    cam_queue.append((deliver_t, cam_seq, meas, (u, v)))
+                    last_cam_status = "IN_FOV"
+
+            cam_corr = CameraCorrection(valid=False)
+            while cam_queue and cam_queue[0][0] <= now:
+                _, cseq, meas, uv = cam_queue.popleft()
+                last_cam_meas = meas
+                last_cam_uv = uv
+                cam_corr = CameraCorrection(
+                    valid=True,
+                    frame_sequence=cseq,
+                    timestamp_sec=t,
+                    measured_position=meas,
+                    measurement_std_dev=args.cam_noise,
+                )
+
+            seq += 1
+            plc.write_command(
+                RosCommand(
+                    sequence=seq,
+                    heartbeat=seq,
+                    enable=True,
+                    requested_state=SystemState.RUNNING,
+                    target_position=target,
+                    camera_correction=cam_corr,
+                )
+            )
+            status = plc.step_ms(10)
+
+            enc_q = [ax.state.encoder_position for ax in plc.fb_axis]
+            kf_q = status.estimated_position
+            true_q = status.actual_position
+
+            # Track RMSE for joint 1
+            stats["enc"].append((enc_q[0] - true_q[0]) ** 2)
+            stats["cam"].append((last_cam_meas[0] - true_q[0]) ** 2)
+            stats["kf"].append((kf_q[0] - true_q[0]) ** 2)
+
+            # Update arm and 3 ghost markers
+            data.qpos[0], data.qpos[1] = true_q[0], true_q[1]
+            data.qvel[0], data.qvel[1] = status.actual_velocity[0], status.actual_velocity[1]
+            data.mocap_pos[mocap_enc] = fk(enc_q[0], enc_q[1])
+            data.mocap_pos[mocap_cam] = fk(last_cam_meas[0], last_cam_meas[1])
+            data.mocap_pos[mocap_kf] = fk(kf_q[0], kf_q[1])
+
+            mujoco.mj_forward(model, data)
+
+            # Draw camera FOV frustum + marker rays from camera to target
+            viewer.user_scn.ngeom = 0
+            draw_camera_fov(viewer.user_scn, cam_origin, fov_y_deg=52.0, aspect=1.333, z_plane=0.10)
+            if last_cam_status == "IN_FOV":
+                add_segment(viewer.user_scn, cam_origin, data.mocap_pos[mocap_cam], [1.0, 0.92, 0.1, 0.85], width=0.004)
+            viewer.sync()
+
+            if (now - last_print) >= 0.5:
+                last_print = now
+                kf0 = plc.fb_kalman[0]
+                enc_rmse = math.sqrt(sum(stats["enc"][-200:]) / max(1, len(stats["enc"][-200:])))
+                cam_rmse = math.sqrt(sum(stats["cam"][-200:]) / max(1, len(stats["cam"][-200:])))
+                kf_rmse = math.sqrt(sum(stats["kf"][-200:]) / max(1, len(stats["kf"][-200:])))
+                print(
+                    f"cam={last_cam_status:10s} uv=({last_cam_uv[0]:+.2f},{last_cam_uv[1]:+.2f}) "
+                    f"delay={state['cam_latency_ms']:3.0f}ms | "
+                    f"KF(qb={kf0.q_bias:.1e}, re={kf0.r_enc:.1e}, rc={kf0.r_cam:.1e}) | "
+                    f"RMSE enc={enc_rmse:.4f} cam={cam_rmse:.4f} kf={kf_rmse:.4f} | "
+                    f"bias_est={kf0.est_bias:.4f}/{args.enc_bias:.4f}"
+                )
+
+            time.sleep(0.01)
+
+
+if __name__ == "__main__":
+    main()
