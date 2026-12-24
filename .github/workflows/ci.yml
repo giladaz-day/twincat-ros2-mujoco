@@ -62,7 +62,7 @@ jobs:
         run: pip install ruff numpy pyyaml
 
       - name: Ruff lint
-        run: ruff check ros2_mujoco_sim
+        run: ruff check --output-format=github ros2_mujoco_sim
 
       - name: Validate Python syntax
         run: python -m compileall -q ros2_mujoco_sim
@@ -118,6 +118,12 @@ jobs:
       image: ros:jazzy-ros-base
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install colcon
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-colcon-common-extensions
+          rm -rf /var/lib/apt/lists/*
 
       - name: Build ROS 2 workspace
         run: |
