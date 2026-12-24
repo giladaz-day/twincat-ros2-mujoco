@@ -59,9 +59,11 @@ END_IF
 // 3) Check motion stopped
 bMotionStopped := (ABS(fbAxis[1].stState.fActualVelocity) < 0.01) AND (ABS(fbAxis[2].stState.fActualVelocity) < 0.01);
 
-// 4) Collect faults
-nActiveFault := GVL_Config.FAULT_NONE;
-bFaultActive := FALSE;
+// 4) Collect and latch faults until explicit reset
+IF stActiveCmd.bResetFault THEN
+    nActiveFault := GVL_Config.FAULT_NONE;
+    bFaultActive := FALSE;
+END_IF
 
 IF fbWatchdog.bTimeout THEN
     nActiveFault := GVL_Config.FAULT_WATCHDOG;

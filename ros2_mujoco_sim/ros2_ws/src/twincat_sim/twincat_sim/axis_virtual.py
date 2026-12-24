@@ -11,8 +11,8 @@ class FBAxisVirtual:
         *,
         encoder_bias: float = 0.004,
         noise_amp: float = 0.0015,
-        kp: float = 18.0,
-        kd: float = 2.5,
+        kp: float = 25.0,
+        kd: float = 10.0,
     ) -> None:
         self._cfg = cfg
         self.encoder_bias = encoder_bias

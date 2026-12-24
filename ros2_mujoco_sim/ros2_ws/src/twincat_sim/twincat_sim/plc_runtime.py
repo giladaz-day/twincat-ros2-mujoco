@@ -114,9 +114,10 @@ class TwinCatPlcSim:
         # 3) Check motion stopped
         motion_stopped = all(abs(ax.state.actual_velocity) < 0.01 for ax in self.fb_axis)
 
-        # 4) Collect faults
-        self._active_fault = self.cfg.fault_none
-        self._fault_active = False
+        # 4) Collect and latch faults until explicit reset
+        if self._active_cmd.reset_fault:
+            self._active_fault = self.cfg.fault_none
+            self._fault_active = False
 
         if self.fb_watchdog.timeout:
             self._active_fault = self.cfg.fault_watchdog
