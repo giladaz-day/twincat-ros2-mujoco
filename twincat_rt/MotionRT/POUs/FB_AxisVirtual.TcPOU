@@ -9,8 +9,8 @@ VAR_INPUT
     fPosMax         : LREAL :=  2.61799;
     fEncoderBias    : LREAL := 0.004;   // rad synthetic bias
     fNoiseAmp       : LREAL := 0.0015;  // rad synthetic noise amplitude
-    fKp             : LREAL := 18.0;
-    fKd             : LREAL := 2.5;
+    fKp             : LREAL := 25.0;
+    fKd             : LREAL := 10.0;
 END_VAR
 VAR_OUTPUT
     stState         : ST_AxisState;
