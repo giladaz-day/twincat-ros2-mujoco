@@ -1,6 +1,7 @@
 """Quick interactive MuJoCo viewer for the 2DOF planar arm model."""
-from pathlib import Path
 import time
+from pathlib import Path
+
 import mujoco
 import mujoco.viewer
 

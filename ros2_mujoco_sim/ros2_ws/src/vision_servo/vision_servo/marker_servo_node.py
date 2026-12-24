@@ -1,5 +1,6 @@
 """Project 5: Synthetic marker camera outer-loop correction demo."""
 import math
+
 import numpy as np
 
 L1, L2 = 0.45, 0.35

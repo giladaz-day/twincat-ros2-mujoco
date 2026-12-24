@@ -1,6 +1,7 @@
 """Project 2: Synced digital twin trajectory sender & watchdog drop test."""
 import math
 import time
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState

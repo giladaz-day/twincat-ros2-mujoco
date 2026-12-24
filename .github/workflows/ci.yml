@@ -126,6 +126,7 @@ jobs:
           rm -rf /var/lib/apt/lists/*
 
       - name: Build ROS 2 workspace
+        shell: bash
         run: |
           source /opt/ros/jazzy/setup.bash
           cd ros2_mujoco_sim/ros2_ws

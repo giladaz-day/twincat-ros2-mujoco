@@ -1,7 +1,6 @@
 """TwinCAT ADS client with a local loopback/mock backend for simulation without hardware."""
-from dataclasses import dataclass, field
 import time
-from typing import List
+from dataclasses import dataclass, field
 
 try:
     import pyads  # type: ignore
@@ -14,7 +13,7 @@ class CameraCorrection:
     valid: bool = False
     frame_sequence: int = 0
     timestamp_sec: float = 0.0
-    measured_position: List[float] = field(default_factory=lambda: [0.0, 0.0])
+    measured_position: list[float] = field(default_factory=lambda: [0.0, 0.0])
     measurement_std_dev: float = 0.004
 
 
@@ -33,8 +32,8 @@ class RosCommand:
     requested_state: int = 1  # E_SystemState.DISABLED
     enable: bool = False
     reset_fault: bool = False
-    target_position: List[float] = field(default_factory=lambda: [0.0, 0.0])
-    target_velocity: List[float] = field(default_factory=lambda: [0.0, 0.0])
+    target_position: list[float] = field(default_factory=lambda: [0.0, 0.0])
+    target_velocity: list[float] = field(default_factory=lambda: [0.0, 0.0])
     max_velocity: float = 2.0
     max_acceleration: float = 4.0
     camera_correction: CameraCorrection = field(default_factory=CameraCorrection)
@@ -50,10 +49,10 @@ class RosStatus:
     ready: bool = False
     fault: bool = False
     fault_code: int = 0
-    actual_position: List[float] = field(default_factory=lambda: [0.0, 0.0])
-    actual_velocity: List[float] = field(default_factory=lambda: [0.0, 0.0])
-    estimated_position: List[float] = field(default_factory=lambda: [0.0, 0.0])
-    estimated_velocity: List[float] = field(default_factory=lambda: [0.0, 0.0])
+    actual_position: list[float] = field(default_factory=lambda: [0.0, 0.0])
+    actual_velocity: list[float] = field(default_factory=lambda: [0.0, 0.0])
+    estimated_position: list[float] = field(default_factory=lambda: [0.0, 0.0])
+    estimated_velocity: list[float] = field(default_factory=lambda: [0.0, 0.0])
     tracking_error: float = 0.0
 
 
