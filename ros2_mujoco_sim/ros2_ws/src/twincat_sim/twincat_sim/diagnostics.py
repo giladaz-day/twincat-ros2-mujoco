@@ -27,8 +27,7 @@ class FBDiagnostics:
         if reset_max_error:
             self._max_err = 0.0
 
-        if abs(tracking_error) > self._max_err:
-            self._max_err = abs(tracking_error)
+        self._max_err = max(self._max_err, abs(tracking_error))
 
         if (fault_code != self._cfg.fault_none) and (
             self._prev_fault_code == self._cfg.fault_none

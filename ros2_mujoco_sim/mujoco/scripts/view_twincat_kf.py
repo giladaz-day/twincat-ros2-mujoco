@@ -30,10 +30,10 @@ TWINCAT_SIM_SRC = REPO_ROOT / "ros2_ws" / "src" / "twincat_sim"
 if str(TWINCAT_SIM_SRC) not in sys.path:
     sys.path.insert(0, str(TWINCAT_SIM_SRC))
 
-import mujoco  # noqa: E402
-import mujoco.viewer  # noqa: E402
-from twincat_sim.plc_runtime import TwinCatPlcSim  # noqa: E402
-from twincat_sim.types import CameraCorrection, RosCommand, SystemState  # noqa: E402
+import mujoco
+import mujoco.viewer
+from twincat_sim.plc_runtime import TwinCatPlcSim
+from twincat_sim.types import CameraCorrection, RosCommand, SystemState
 
 L1, L2 = 0.45, 0.35
 MAX_REACH_M = L1 + L2  # 0.80 m (used to normalize end-effector position error)
