@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
-  <Task Name="PlcTask" Id="{D0000001-0000-4000-8000-000000000001}" Priority="20" CycleTime="10000" AmsPort="350" AdtTasks="true">
-    <PouCall>MAIN</PouCall>
+  <Task Name="PlcTask" Id="{D0000001-0000-4000-8000-000000000001}">
+    <CycleTime>1000</CycleTime>
+    <Priority>20</Priority>
+    <PouCall>
+      <Name>MAIN</Name>
+    </PouCall>
   </Task>
 </TcPlcObject>

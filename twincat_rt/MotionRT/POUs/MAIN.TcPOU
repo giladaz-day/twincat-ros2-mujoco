@@ -19,6 +19,7 @@ VAR
     arActualVel     : ARRAY[1..2] OF LREAL;
     arEstPos        : ARRAY[1..2] OF LREAL;
     arEstVel        : ARRAY[1..2] OF LREAL;
+    arEstBias       : ARRAY[1..2] OF LREAL;
 
     fVelScale       : LREAL := 1.0;
     fMaxTrackErr    : LREAL;
@@ -182,11 +183,9 @@ FOR i := 1 TO 2 DO
         fInitialPos       := fbAxis[i].stState.fActualPosition
     );
 
-    arEstPos[i] := fbKalman[i].fEstPos;
-    arEstVel[i] := fbKalman[i].fEstVel;
-    fbAxis[i].stState.fEstimatedPosition := fbKalman[i].fEstPos;
-    fbAxis[i].stState.fEstimatedVelocity := fbKalman[i].fEstVel;
-    fbAxis[i].stState.fEstimatedBias     := fbKalman[i].fEstBias;
+    arEstPos[i]  := fbKalman[i].fEstPos;
+    arEstVel[i]  := fbKalman[i].fEstVel;
+    arEstBias[i] := fbKalman[i].fEstBias;
 END_FOR
 ]]></ST>
       </Implementation>

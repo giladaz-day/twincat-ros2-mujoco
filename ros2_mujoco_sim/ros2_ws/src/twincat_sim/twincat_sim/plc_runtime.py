@@ -61,6 +61,7 @@ class TwinCatPlcSim:
         self._actual_vel = [0.0] * self.cfg.num_axes
         self._est_pos = [0.0] * self.cfg.num_axes
         self._est_vel = [0.0] * self.cfg.num_axes
+        self._est_bias = [0.0] * self.cfg.num_axes
         self._max_track_err: float = 0.0
         self._active_fault: int = self.cfg.fault_none
         self._fault_active: bool = False
@@ -211,9 +212,7 @@ class TwinCatPlcSim:
             )
             self._est_pos[i] = est_pos
             self._est_vel[i] = est_vel
-            self.fb_axis[i].state.estimated_position = est_pos
-            self.fb_axis[i].state.estimated_velocity = est_vel
-            self.fb_axis[i].state.estimated_bias = est_bias
+            self._est_bias[i] = est_bias
 
     def _call_comms_task(self) -> None:
         self.comms_cycles += 1
