@@ -191,8 +191,7 @@ class TwinCatPlcSim:
             )
             self._actual_pos[i] = st.actual_position
             self._actual_vel[i] = st.actual_velocity
-            if abs(st.tracking_error) > max_track_err:
-                max_track_err = abs(st.tracking_error)
+            max_track_err = max(max_track_err, abs(st.tracking_error))
 
         self._max_track_err = max_track_err
 

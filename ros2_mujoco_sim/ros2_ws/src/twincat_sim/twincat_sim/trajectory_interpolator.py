@@ -38,8 +38,7 @@ class FBTrajectoryInterpolator:
 
         self.done = False
         desired_vel = math.sqrt(2.0 * max_acc * abs(error)) if max_acc > 0.0 else eff_max_vel
-        if desired_vel > eff_max_vel:
-            desired_vel = eff_max_vel
+        desired_vel = min(desired_vel, eff_max_vel)
         if error < 0.0:
             desired_vel = -desired_vel
 

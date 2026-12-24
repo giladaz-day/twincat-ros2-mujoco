@@ -49,10 +49,9 @@ class FBStateMachine:
         elif self.state == SystemState.STOPPING:
             if motion_stopped:
                 self.state = SystemState.READY if enable else SystemState.DISABLED
-        elif self.state == SystemState.FAULT:
+        elif self.state == SystemState.FAULT and reset_fault and (not fault_active):
             # Explicit reset required AND fault source must be cleared
-            if reset_fault and (not fault_active):
-                self.state = SystemState.DISABLED
+            self.state = SystemState.DISABLED
 
         self.ready = self.state in (SystemState.READY, SystemState.RUNNING)
         self.allow_motion = self.state == SystemState.RUNNING
